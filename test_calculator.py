@@ -62,7 +62,7 @@ class TestModulo:
         assert modulo(-7, 3) == 2
 
     def test_float(self):
-        assert modulo(7.5, 2.5) == pytest.approx(2.5)
+        assert modulo(7.3, 2.5) == pytest.approx(2.3)
 
 
 class TestPower:
@@ -74,6 +74,10 @@ class TestPower:
 
     def test_negative_exponent(self):
         assert power(2, -1) == 0.5
+
+    def test_zero_base_negative_exponent(self):
+        with pytest.raises(ValueError):
+            power(0, -1)
 
 
 class TestSqrt:
@@ -113,6 +117,7 @@ class TestFactorial:
             factorial(3.5)
 
     def test_bool(self):
-        # bool is subclass of int — documents current behavior
-        assert factorial(True) == 1   # True == 1
-        assert factorial(False) == 1  # False == 0
+        with pytest.raises(ValueError):
+            factorial(True)
+        with pytest.raises(ValueError):
+            factorial(False)

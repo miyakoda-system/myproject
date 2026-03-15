@@ -1,97 +1,87 @@
 import sqlite3
-import hashlib
+import bcrypt
 import os
+from contextlib import closing
 from datetime import datetime
 
 
 DB_PATH = "users.db"
-SECRET_KEY = "mysecretkey123"
+
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+if not SECRET_KEY:
+    raise ValueError("SECRET_KEY environment variable is not set")
 
 
 def init_db():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            password TEXT NOT NULL,
-            email TEXT,
-            created_at TEXT
-        )
-    """)
-    conn.commit()
-    conn.close()
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL,
+                email TEXT,
+                created_at TEXT
+            )
+        """)
+        conn.commit()
 
 
-def hash_password(password):
-    return hashlib.md5(password.encode()).hexdigest()
+def hash_password(password: str) -> bytes:
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt())
 
 
 def register_user(username, password, email):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
     hashed = hash_password(password)
     created_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-    query = f"INSERT INTO users (username, password, email, created_at) VALUES ('{username}', '{hashed}', '{email}', '{created_at}')"
-    cursor.execute(query)
-
-    conn.commit()
-    conn.close()
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute(
+            "INSERT INTO users (username, password, email, created_at) VALUES (?, ?, ?, ?)",
+            (username, hashed, email, created_at),
+        )
+        conn.commit()
     return True
 
 
 def login_user(username, password):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        row = conn.execute(
+            "SELECT id, username, password, email FROM users WHERE username = ?",
+            (username,),
+        ).fetchone()
 
-    hashed = hash_password(password)
-    query = f"SELECT * FROM users WHERE username = '{username}' AND password = '{hashed}'"
-    cursor.execute(query)
-    user = cursor.fetchone()
-    conn.close()
-
-    if user:
-        return {"id": user[0], "username": user[1], "email": user[3]}
+    if row and bcrypt.checkpw(password.encode(), row[2]):
+        return {"id": row[0], "username": row[1], "email": row[3]}
     return None
 
 
 def get_all_users():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, username, email, created_at FROM users")
-    users = cursor.fetchall()
-    conn.close()
-    return users
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        return conn.execute(
+            "SELECT id, username, email, created_at FROM users"
+        ).fetchall()
 
 
 def delete_user(user_id):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute(f"DELETE FROM users WHERE id = {user_id}")
-    conn.commit()
-    conn.close()
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
 
 
 def update_email(username, new_email):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    query = f"UPDATE users SET email = '{new_email}' WHERE username = '{username}'"
-    cursor.execute(query)
-    conn.commit()
-    conn.close()
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute(
+            "UPDATE users SET email = ? WHERE username = ?",
+            (new_email, username),
+        )
+        conn.commit()
 
 
 def search_users(keyword):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    query = f"SELECT * FROM users WHERE username LIKE '%{keyword}%'"
-    cursor.execute(query)
-    results = cursor.fetchall()
-    conn.close()
-    return results
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        return conn.execute(
+            "SELECT id, username, email, created_at FROM users WHERE username LIKE ?",
+            (f"%{keyword}%",),
+        ).fetchall()
 
 
 if __name__ == "__main__":
