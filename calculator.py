@@ -23,6 +23,8 @@ def modulo(a, b):
 
 
 def power(base, exponent):
+    if base == 0 and exponent < 0:
+        raise ValueError("Cannot raise 0 to a negative power")
     return base ** exponent
 
 
@@ -33,7 +35,7 @@ def sqrt(n):
 
 
 def factorial(n):
-    if not isinstance(n, int) or n < 0:
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
         raise ValueError("Factorial is only defined for non-negative integers")
     if n == 0:
         return 1
